@@ -1,0 +1,15 @@
+[project]
+name = "2024-se-35-agent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "gradio>=6.19.0",
+    "httpx>=0.28.1",
+    "langchain-core>=1.4.8",
+    "langgraph>=1.2.7",
+    "numpy>=2.5.1",
+    "scikit-learn>=1.9.0",
+    "scipy>=1.18.0",
+]
