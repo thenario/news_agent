@@ -1,0 +1,28 @@
+stages:
+  - build
+  - deploy
+
+# 阶段一：把代码打包成 Docker 镜像
+build_job:
+  stage: build
+  tags:
+    - win-docker   # 【暗号匹配】呼叫你电脑上的 Runner
+  script:
+    - echo "===== 开始构建 Docker 镜像 ====="
+    - docker build -t my-devops-app:v1 .
+    - echo "===== 镜像构建成功 ====="
+
+# 阶段二：把镜像跑起来变成真实的服务
+deploy_job:
+  stage: deploy
+  tags:
+    - win-docker
+  script:
+    - echo "===== 开始部署到本地 Docker ====="
+    # 这一段 PowerShell 代码的作用是：如果发现有旧的容器在跑，就先强制删掉，防止端口冲突
+    - $ErrorActionPreference = "SilentlyContinue"
+    - docker rm -f my-web-container
+    - $ErrorActionPreference = "Stop"
+    # 启动新的容器！映射到你电脑的 8080 端口
+    - docker run -d -p 8080:80 --name my-web-container my-devops-app:v1
+    - echo "===== 部署成功！请在浏览器访问 http://localhost:8080 ====="
