@@ -2,3 +2,4 @@
 后端使用py，
 配置nginx转发请求，
 使用docker完成部署
+数据库sqlite存新闻文本信息，postgresql存向量

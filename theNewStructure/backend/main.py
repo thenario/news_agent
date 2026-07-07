@@ -38,11 +38,12 @@ def chat_test(request: PureChatRequest):
             user_message=request.message,
             chat_history=formatted_history
         )
-
+#这里的流式回复实现原理，以及nginx里的相关配置原理
         return StreamingResponse(event_generator, media_type="text/event-stream")
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":
+    #uvicron是什么
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

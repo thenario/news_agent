@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  postgres:
+    # 使用集成了 pgvector 插件的官方推荐镜像
+    image: ankane/pgvector:latest
+    container_name: news_postgres_container
+    environment:
+      POSTGRES_USER: news_admin          # 数据库管理员用户名
+      POSTGRES_PASSWORD: MySecurePassword2026 # 数据库密码（请自行修改）
+      POSTGRES_DB: news_agent_db         # 初始创建的数据库名称
+    ports:
+      - "5432:5432"                      # 将容器的 5432 端口映射到宿主机的 5432 端口
+    volumes:
+      # 【核心：持久化设置】
+      # 将容器内的数据库数据目录，映射到当前目录下的 ./pgdata 文件夹
+      # 这样即使 Docker 容器被销毁，你的新闻数据和知识库也绝对不会丢失
+      - ./pgdata:/var/lib/postgresql/data
+      - ./init_sql:/docker-entrypoint-initdb.d
+    restart: always

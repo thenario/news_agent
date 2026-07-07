@@ -26,6 +26,7 @@ import request from '../Axios/axios'
 
 const inputMessage = ref('')
 const isLoading = ref(false)
+//为什么这里是空的，什么时候绑定了上面的容器
 const scrollContainer = ref(null)
 
 const chatHistory = ref([
@@ -43,17 +44,18 @@ const sendMessage = async () => {
   isLoading.value = true
 
   // 创建一个空的 AI 回复对象用于占位和流式追加
+  //reactive，ref以及storetoref的区别,这里的响应式变量变了，下面的push怎么办
+  //为什么回答会出现在前端页面，没看到绑定和把结果输出到某一个容器里啊
   const aiMessageObj = reactive({ role: 'assistant', content: '' })
   chatHistory.value.push(aiMessageObj)
 
   try {
-    // 2. 使用你自定义的 request 发送请求
-    // 实际请求地址会被自动拼接为：/api/chat
+    //下面是什么用法，没见过
     await request.post('/chat', {
       message: userText,
+      //SLICE的具体用法
       history: chatHistory.value.slice(0, -2)
     }, {
-      // 🌟 核心配置：利用 Axios 的下载进度回调来捕获流式文本
       responseType: 'text', 
       onDownloadProgress: (progressEvent) => {
         // progressEvent.event.target.response 包含了目前为止收到的所有文本
@@ -76,10 +78,13 @@ const sendMessage = async () => {
 }
 
 const scrollToBottom = async () => {
+  //这里是什么意思
   await nextTick()
   if (scrollContainer.value) {
+    //美元符号是什么意思
     const scrollEl = scrollContainer.value.$el.querySelector('.el-scrollbar__wrap')
     if (scrollEl) {
+      //这里滑动的具体细节
       scrollEl.scrollTo({ top: scrollEl.scrollHeight, behavior: 'smooth' })
     }
   }

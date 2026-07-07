@@ -4,4 +4,10 @@ pydantic
 openai
 python-dotenv
 langgraph
+crawl4ai
+psycopg2-binary
 langchain
+langchain-core
+langchain-community
+langchain-postgres
+langchain-openai
