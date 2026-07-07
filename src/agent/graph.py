@@ -1,6 +1,7 @@
 from langgraph.graph import END, StateGraph
 
 from src.models import AgentState, Article
+from Agent.tools.diversity_tool import diversify as diversity_rerank, evaluate_diversity
 
 MOCK_ARTICLES: list[Article] = [
     {
@@ -163,11 +164,18 @@ def faithfulness(state: AgentState) -> dict:
 
 
 def diversify(state: AgentState) -> dict:
-    # TODO: implement real diversity re-ranking (🚫 no AI)
     articles = state.get("articles", [])
-    for i, a in enumerate(articles):
+    if not articles:
+        return {"articles": articles}
+    
+    relevance_scores = [1.0 - (i / len(articles)) * 0.1 for i in range(len(articles))]
+    
+    diversified = diversity_rerank(articles, relevance_scores=relevance_scores, limit=len(articles), lambda_param=0.7, category_quota=1)
+    
+    for i, a in enumerate(diversified):
         a["diversity_rank"] = i + 1
-    return {"articles": articles}
+    
+    return {"articles": diversified}
 
 
 def recommend(state: AgentState) -> dict:
