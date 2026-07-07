@@ -5,24 +5,18 @@ from src.tools.search import search_latest_news, news_tool_schema
 
 class DeepDiveAgent:
     def __init__(self):
-        # 初始化时不绑定具体的记忆，只绑定客户端和配置
         self.client = OpenAI(
             api_key=os.getenv("DEEPSEEK_KEY"),
             base_url=os.getenv("BASE_URL")
         )
         self.model_name = os.getenv("MODEL_NAME", "deepseek-chat")
-        
-        # 注册工具
         self.tools = [news_tool_schema]
         self.tool_map = {"search_latest_news": search_latest_news}
 
     def chat(self, user_message: str, chat_history: list, article_context: str):
         """
-        user_message: 用户本次的问题
-        chat_history: 前端传过来的历史记录，格式如 [{"role": "user", "content": "..."}]
-        article_context: 用户当前正在追问的文章内容
+        流式生成器函数
         """
-        # 1. 动态构建本次请求的上下文
         system_prompt = (
             "你是一个专业的新闻深挖助理(A10)。"
             f"用户目前正在阅读这篇新闻：\n《{article_context}》\n"
@@ -30,29 +24,62 @@ class DeepDiveAgent:
         )
         
         messages = [{"role": "system", "content": system_prompt}]
-        
-        # 将前端传来的历史记录拼进去
         if chat_history:
             messages.extend(chat_history)
-            
-        # 加入用户当前的问题
         messages.append({"role": "user", "content": user_message})
 
-        # 2. 调用大模型
+        # 1. 开启大模型流式调用
         response = self.client.chat.completions.create(
             model=self.model_name,
             messages=messages,
             tools=self.tools,
-            temperature=0.3
+            temperature=0.3,
+            stream=True  # 👈 必须为 True
         )
-        message = response.choices[0].message
-        messages.append(message)
 
-        # 3. 处理工具调用逻辑
-        if message.tool_calls:
-            for tool_call in message.tool_calls:
-                func_name = tool_call.function.name
-                func_args = json.loads(tool_call.function.arguments)
+        tool_calls_to_make = []
+        
+        # 2. 循环读取流式区块
+        for chunk in response:
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta
+            
+            # 情况 A：如果模型在吐正文文本
+            if delta.content:
+                yield delta.content # 👈 实时将文本吐给外层的 FastAPI 路由
+
+            # 情况 B：如果模型决定调用工具（流式状态下工具调用需要累加参数）
+            if delta.tool_calls:
+                for tool_call in delta.tool_calls:
+                    if len(tool_calls_to_make) <= tool_call.index:
+                        tool_calls_to_make.append({
+                            "id": tool_call.id,
+                            "name": tool_call.function.name,
+                            "arguments": ""
+                        })
+                    if tool_call.function.arguments:
+                        tool_calls_to_make[tool_call.index]["arguments"] += tool_call.function.arguments
+
+        # 3. 如果触发了工具调用，流式结束循环后在此统一执行工具
+        if tool_calls_to_make:
+            # 拼装中间的 assistant 消息结构
+            assistant_tool_message = {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": tc["id"],
+                        "type": "function",
+                        "function": {"name": tc["name"], "arguments": tc["arguments"]}
+                    } for tc in tool_calls_to_make
+                ]
+            }
+            messages.append(assistant_tool_message)
+
+            # 执行具体工具
+            for tc in tool_calls_to_make:
+                func_name = tc["name"]
+                func_args = json.loads(tc["arguments"]) if tc["arguments"] else {}
                 
                 if func_name in self.tool_map:
                     target_func = self.tool_map[func_name]
@@ -63,15 +90,38 @@ class DeepDiveAgent:
 
                     messages.append({
                         "role": "tool",
-                        "tool_call_id": tool_call.id,
+                        "tool_call_id": tc["id"],
                         "content": result_str
                     })
             
-            # 工具调用完，带着工具的结果再请求一次
+            # 工具执行完后，进行最终的二次流式调用回复用户
             final_response = self.client.chat.completions.create(
                 model=self.model_name,
-                messages=messages
+                messages=messages,
+                stream=True
             )
-            return final_response.choices[0].message.content
-            
-        return message.content
+            for chunk in final_response:
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+    def chat_pure(self, user_message: str, chat_history: list):
+        """
+        纯对话测试的流式生成器
+        """
+        # 简化系统提示词，不绑定任何文章
+        system_prompt = "你是一个聪明的 AI 助理，请简洁明了地回答用户的问题。"
+        
+        messages = [{"role": "system", "content": system_prompt}]
+        if chat_history:
+            messages.extend(chat_history)
+        messages.append({"role": "user", "content": user_message})
+
+        response = self.client.chat.completions.create(
+            model=self.model_name,
+            messages=messages,
+            temperature=0.7, # 稍微调高一点点，让回答更生动
+            stream=True 
+        )
+
+        for chunk in response:
+            if chunk.choices and chunk.choices[0].delta.content:
+                yield chunk.choices[0].delta.content
