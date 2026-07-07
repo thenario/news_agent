@@ -1,9 +1,9 @@
-import sys
+﻿import sys
 import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from Agent.tools.diversity_tool import diversify, calculate_similarity_matrix, evaluate_diversity
+from theNewStructure.backend.src.tools.diversity_tool import diversify, calculate_similarity_matrix, evaluate_diversity
 
 
 def create_test_articles():
@@ -34,9 +34,9 @@ def test_diversify_single_article():
 def test_diversify_lambda_1_equals_relevance():
     articles = create_test_articles()
     relevance_scores = [10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0]
-    
+
     result = diversify(articles, relevance_scores=relevance_scores, limit=3, lambda_param=1.0)
-    
+
     assert len(result) == 3
     assert result[0]["id"] == "1"
     assert result[1]["id"] == "2"
@@ -46,11 +46,11 @@ def test_diversify_lambda_1_equals_relevance():
 def test_diversify_lambda_0_maximizes_diversity():
     articles = create_test_articles()
     relevance_scores = [10.0] * 8
-    
+
     result = diversify(articles, relevance_scores=relevance_scores, limit=4, lambda_param=0.0)
-    
+
     assert len(result) == 4
-    
+
     categories = [a["category"] for a in result]
     assert len(set(categories)) >= 2, "lambda=0 should spread across categories"
 
@@ -58,11 +58,11 @@ def test_diversify_lambda_0_maximizes_diversity():
 def test_diversify_category_quota():
     articles = create_test_articles()
     relevance_scores = [10.0] * len(articles)
-    
+
     result = diversify(articles, relevance_scores=relevance_scores, limit=3, lambda_param=0.7, category_quota=1)
-    
+
     assert len(result) == 3
-    
+
     categories = [a["category"] for a in result]
     cat_counts = {cat: categories.count(cat) for cat in set(categories)}
     assert len(cat_counts) >= 2, "should have multiple categories with quota=1"
@@ -74,10 +74,10 @@ def test_diversify_all_same_category():
         {"id": "2", "title": "AI model", "content": "AI model news", "source": "TechNews", "url": "https://example.com/2", "published_at": "2026-07-06", "category": "technology"},
         {"id": "3", "title": "AI application", "content": "AI application news", "source": "TechNews", "url": "https://example.com/3", "published_at": "2026-07-06", "category": "technology"},
     ]
-    
+
     relevance_scores = [5.0, 4.0, 3.0]
     result = diversify(articles, relevance_scores=relevance_scores, limit=2, lambda_param=0.5)
-    
+
     assert len(result) == 2
     assert result[0]["id"] == "1"
 
@@ -85,7 +85,7 @@ def test_diversify_all_same_category():
 def test_similarity_matrix_shape():
     articles = create_test_articles()[:4]
     matrix = calculate_similarity_matrix(articles)
-    
+
     assert len(matrix) == 4
     assert all(len(row) == 4 for row in matrix)
 
@@ -93,7 +93,7 @@ def test_similarity_matrix_shape():
 def test_similarity_matrix_diagonal():
     articles = create_test_articles()[:3]
     matrix = calculate_similarity_matrix(articles)
-    
+
     for i in range(3):
         assert matrix[i][i] == 1.0
 
@@ -101,7 +101,7 @@ def test_similarity_matrix_diagonal():
 def test_similarity_matrix_range():
     articles = create_test_articles()[:4]
     matrix = calculate_similarity_matrix(articles)
-    
+
     for i in range(4):
         for j in range(4):
             assert 0.0 <= matrix[i][j] <= 1.0
@@ -123,7 +123,7 @@ def test_evaluate_diversity_single():
 def test_evaluate_diversity_diverse_set():
     articles = create_test_articles()[:4]
     score, entropy = evaluate_diversity(articles)
-    
+
     assert 0.0 <= score <= 1.0
     assert 0.0 <= entropy <= 1.0
 
@@ -134,7 +134,7 @@ def test_evaluate_diversity_similar_set():
         {"id": "2", "title": "Apple AI chip M3 Pro", "content": "Apple introduces AI chip M3 Pro with enhanced capabilities.", "source": "TechNews", "url": "https://example.com/2", "published_at": "2026-07-06", "category": "technology"},
         {"id": "3", "title": "Apple AI chip M3 Max", "content": "Apple launches AI chip M3 Max with maximum performance.", "source": "TechNews", "url": "https://example.com/3", "published_at": "2026-07-06", "category": "technology"},
     ]
-    
+
     score, entropy = evaluate_diversity(articles)
     assert score < 0.7, "Highly similar articles should have lower diversity score"
 
@@ -142,30 +142,30 @@ def test_evaluate_diversity_similar_set():
 def test_diversify_improves_diversity():
     articles = create_test_articles()
     relevance_scores = [10.0, 9.5, 9.0, 8.5, 8.0, 7.5, 7.0, 6.5]
-    
+
     diverse_result = diversify(articles, relevance_scores=relevance_scores, limit=4, lambda_param=0.5)
-    
+
     relevance_only = sorted(articles, key=lambda x: relevance_scores[articles.index(x)], reverse=True)[:4]
-    
+
     diverse_score, _ = evaluate_diversity(diverse_result)
     relevance_score, _ = evaluate_diversity(relevance_only)
-    
+
     assert diverse_score >= relevance_score, "Diversified result should have higher diversity"
 
 
 def test_diversify_preserves_top_relevance():
     articles = create_test_articles()
     relevance_scores = [100.0] + [1.0] * (len(articles) - 1)
-    
+
     result = diversify(articles, relevance_scores=relevance_scores, limit=3, lambda_param=0.7)
-    
+
     assert result[0]["id"] == "1", "Top relevance article should still be first"
 
 
 def test_diversify_invalid_relevance_length():
     articles = create_test_articles()[:3]
     relevance_scores = [1.0, 2.0]
-    
+
     try:
         diversify(articles, relevance_scores=relevance_scores, limit=2)
         assert False, "Should raise ValueError"
@@ -175,13 +175,13 @@ def test_diversify_invalid_relevance_length():
 
 def test_diversify_invalid_lambda():
     articles = create_test_articles()[:2]
-    
+
     try:
         diversify(articles, limit=2, lambda_param=1.5)
         assert False, "Should raise ValueError"
     except ValueError:
         pass
-    
+
     try:
         diversify(articles, limit=2, lambda_param=-0.1)
         assert False, "Should raise ValueError"

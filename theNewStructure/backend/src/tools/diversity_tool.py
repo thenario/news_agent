@@ -70,9 +70,9 @@ def get_article_category(article: Dict[str, Any]) -> str:
 def calculate_similarity_matrix(articles: List[Dict[str, Any]]) -> List[List[float]]:
     if len(articles) == 0:
         return []
-    
+
     tokenized = [tokenize(get_article_text(a)) for a in articles]
-    
+
     n = len(articles)
     matrix = [[0.0] * n for _ in range(n)]
     for i in range(n):
@@ -87,9 +87,9 @@ def calculate_similarity_matrix(articles: List[Dict[str, Any]]) -> List[List[flo
                     vec1 = compute_tfidf_vector(tokenized[i], idf, vocab)
                     vec2 = compute_tfidf_vector(tokenized[j], idf, vocab)
                     cos_sim = cosine_similarity(vec1, vec2)
-                
+
                 jac_sim = jaccard_similarity(tokenized[i], tokenized[j])
-                
+
                 matrix[i][j] = 0.6 * cos_sim + 0.4 * jac_sim
     return matrix
 
@@ -103,28 +103,28 @@ def diversify(
 ) -> List[Dict[str, Any]]:
     if not articles:
         return []
-    
+
     limit = min(limit, len(articles))
-    
+
     if relevance_scores is None:
         relevance_scores = [1.0] * len(articles)
     elif len(relevance_scores) != len(articles):
         raise ValueError("relevance_scores length must match articles length")
-    
+
     if lambda_param < 0 or lambda_param > 1:
         raise ValueError("lambda_param must be between 0 and 1")
-    
+
     if lambda_param == 1.0:
         indexed = list(enumerate(articles))
         indexed.sort(key=lambda x: relevance_scores[x[0]], reverse=True)
         return [article for _, article in indexed[:limit]]
-    
+
     n = len(articles)
     sim_matrix = calculate_similarity_matrix(articles)
-    
+
     selected_indices: List[int] = []
     remaining_indices = set(range(n))
-    
+
     if category_quota > 0:
         category_groups: dict = {}
         for idx, article in enumerate(articles):
@@ -132,45 +132,45 @@ def diversify(
             if cat not in category_groups:
                 category_groups[cat] = []
             category_groups[cat].append(idx)
-        
+
         for cat, group in category_groups.items():
             if group and len(selected_indices) < limit:
                 best_idx = max(group, key=lambda i: relevance_scores[i])
                 if best_idx not in selected_indices:
                     selected_indices.append(best_idx)
                     remaining_indices.remove(best_idx)
-    
+
     while len(selected_indices) < limit and remaining_indices:
         best_idx = -1
         best_score = float("-inf")
-        
+
         for idx in remaining_indices:
             relevance = relevance_scores[idx]
             max_sim = 0.0
             for sel_idx in selected_indices:
                 max_sim = max(max_sim, sim_matrix[idx][sel_idx])
-            
+
             mmr_score = lambda_param * relevance - (1 - lambda_param) * max_sim
-            
+
             if mmr_score > best_score:
                 best_score = mmr_score
                 best_idx = idx
-        
+
         if best_idx >= 0:
             selected_indices.append(best_idx)
             remaining_indices.remove(best_idx)
-    
+
     return [articles[i] for i in selected_indices]
 
 
 def evaluate_diversity(articles: List[Dict[str, Any]]) -> Tuple[float, float]:
     if len(articles) < 2:
         return 0.0, 0.0
-    
+
     n = len(articles)
     categories = [get_article_category(a) for a in articles]
     sources = [a.get("source") or "unknown" for a in articles]
-    
+
     def normalized_entropy(items: List[str]) -> float:
         counts = Counter(items)
         total = len(items)
@@ -185,10 +185,10 @@ def evaluate_diversity(articles: List[Dict[str, Any]]) -> Tuple[float, float]:
             prob = count / total
             entropy -= prob * log(prob)
         return entropy / max_entropy
-    
+
     cat_entropy = normalized_entropy(categories)
     source_entropy = normalized_entropy(sources)
-    
+
     sim_matrix = calculate_similarity_matrix(articles)
     avg_sim = 0.0
     count = 0
@@ -197,7 +197,7 @@ def evaluate_diversity(articles: List[Dict[str, Any]]) -> Tuple[float, float]:
             avg_sim += sim_matrix[i][j]
             count += 1
     avg_sim = avg_sim / count if count > 0 else 0.0
-    
+
     diversity_score = 1.0 - avg_sim
     return diversity_score, (cat_entropy + source_entropy) / 2
 
