@@ -2,6 +2,12 @@ import os
 import json
 from openai import OpenAI
 from src.tools.search import search_latest_news, news_tool_schema
+from src.tools.news_processor import (
+    dedup_articles_tool,
+    cluster_articles_tool,
+    dedup_tool_schema,
+    cluster_tool_schema,
+)
 
 class DeepDiveAgent:
     def __init__(self):
@@ -10,8 +16,12 @@ class DeepDiveAgent:
             base_url=os.getenv("BASE_URL")
         )
         self.model_name = os.getenv("MODEL_NAME", "deepseek-chat")
-        self.tools = [news_tool_schema]
-        self.tool_map = {"search_latest_news": search_latest_news}
+        self.tools = [news_tool_schema, dedup_tool_schema, cluster_tool_schema]
+        self.tool_map = {
+            "search_latest_news": search_latest_news,
+            "dedup_articles_tool": dedup_articles_tool,
+            "cluster_articles_tool": cluster_articles_tool,
+        }
 
     def chat(self, user_message: str, chat_history: list, article_context: str):
         """

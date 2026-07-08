@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import re
+import logging
 from collections import Counter
 from math import log, sqrt
 from typing import List, Dict, Any, Optional, Tuple
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 
 def tokenize(text: str) -> List[str]:
@@ -173,7 +177,10 @@ def dedup_articles_tool(
     Returns:
         去重结果，包含去重后的文章和统计信息
     """
+    logger.info(f"🔧 去重工具被调用！方法: {method}, 阈值: {threshold}, 文章数量: {len(articles) if articles else 0}")
+    
     if not articles:
+        logger.info("🔧 去重工具结束：无文章")
         return {"articles": [], "removed_count": 0, "method": method}
     
     original_count = len(articles)
@@ -302,7 +309,10 @@ def cluster_articles_tool(
     Returns:
         聚类结果，包含各个簇的文章和统计信息
     """
+    logger.info(f"🔧 聚类工具被调用！方法: {method}, 聚类数: {num_clusters}, 阈值: {threshold}, 文章数量: {len(articles) if articles else 0}")
+    
     if not articles:
+        logger.info("🔧 聚类工具结束：无文章")
         return {"clusters": {}, "cluster_count": 0, "method": method}
     
     if method == "category":
