@@ -10,11 +10,14 @@ class Base(DeclarativeBase):
 
 
 class User(Base):
-    """用户表 —— 存储用户画像与兴趣向量。"""
+    """用户表 —— 存储用户账号信息与兴趣画像。"""
 
     __tablename__ = "users"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    username = Column(String(50), unique=True, nullable=False, index=True)
+    hashed_password = Column(String(255), nullable=False)
+    email = Column(String(255), unique=True, nullable=False)
     nickname = Column(String(50), nullable=True)
     avatar_url = Column(String(255), nullable=True)
     interest_embedding = Column(Text, nullable=True)  # JSON 数组，由应用层序列化/反序列化

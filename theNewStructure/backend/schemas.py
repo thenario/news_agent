@@ -20,7 +20,7 @@ class TokenResponse(BaseModel):
 
 # --- 用户信息展示 ---
 class UserInfoResponse(BaseModel):
-    id: int
+    id: str
     username: str
     email: EmailStr
     is_active: bool
