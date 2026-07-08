@@ -21,7 +21,6 @@ app.add_middleware(
 
 deep_dive_agent = DeepDiveAgent()
 
-# 定义一个纯粹的对话请求体，不要 article_id
 class PureChatRequest(BaseModel):
     message: str
     history: list

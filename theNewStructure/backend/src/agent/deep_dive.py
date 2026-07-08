@@ -10,7 +10,7 @@ class DeepDiveAgent:
             base_url=os.getenv("BASE_URL")
         )
         self.model_name = os.getenv("MODEL_NAME", "deepseek-chat")
-        self.tools = [news_tool_schema]#模型能识别的可调用方法是有严格的格式要求的吗
+        self.tools = [news_tool_schema]
         self.tool_map = {"search_latest_news": search_latest_news}
 
     def chat(self, user_message: str, chat_history: list, article_context: str):
@@ -24,28 +24,21 @@ class DeepDiveAgent:
         
         messages = [{"role": "system", "content": system_prompt}]
         if chat_history:
-            messages.extend(chat_history)#extend是什么函数
+            messages.extend(chat_history)
         messages.append({"role": "user", "content": user_message})
 
         # 1. 开启大模型流式调用
-        response = self.client.chat.completions.create(#什么是流式，为什么能流式，还有nginx里的流式设置又是为什么
+        response = self.client.chat.completions.create(
             model=self.model_name,
             messages=messages,
-            tools=self.tools,#就是前面的格式问题
+            tools=self.tools,
             temperature=0.3,
-            stream=True  # 👈 必须为 True
+            stream=True
         )
 
         tool_calls_to_make = []
         
         # 2. 循环读取流式区块
-        #什么是区块，
-        # 这里的条件又是什么意思，
-        # delta是什么，yield又是什么，
-        # 流式状态输出时调用函数有什么特殊的，
-        #具体调用函数的过程是什么样的
-        # 参数是大模型根据tools自己判断的吗，
-        # 判断要调用函数时直接返回然后等待函数结果吗
         for chunk in response:
             if not chunk.choices:
                 continue
@@ -53,7 +46,7 @@ class DeepDiveAgent:
             
             # 情况 A：如果模型在吐正文文本
             if delta.content:
-                yield delta.content # 👈 实时将文本吐给外层的 FastAPI 路由
+                yield delta.content # 实时将文本吐给外层的 FastAPI 路由
 
             # 情况 B：如果模型决定调用工具（流式状态下工具调用需要累加参数）
             if delta.tool_calls:
@@ -124,7 +117,7 @@ class DeepDiveAgent:
         response = self.client.chat.completions.create(
             model=self.model_name,
             messages=messages,
-            temperature=0.7, # 稍微调高一点点，让回答更生动
+            temperature=0.7,
             stream=True 
         )
 
