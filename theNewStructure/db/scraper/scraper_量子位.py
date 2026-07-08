@@ -1,7 +1,9 @@
+import json
+import re
 import requests
 from bs4 import BeautifulSoup
 import sqlite3
-import psycopg2 # 需要安装: pip install psycopg2-binary
+import psycopg2  # 需要安装: pip install psycopg2-binary
 import time
 import random
 
@@ -46,12 +48,29 @@ class QbitaiScraper:
         
         content = '\n'.join([p.get_text(strip=True) for p in article_div.find_all('p')])
 
+        # 从 URL 提取 source_id，如 /2026/07/445067.html → 445067
+        source_id_match = re.search(r"/(\d+)\.html", url)
+        author_clean = author.replace('由', '').replace('发布', '').strip()
+
         return {
-            "url": url,
+            "id": None,                              # 入库时自动生成 UUID
+            "source_id": source_id_match.group(1) if source_id_match else None,
             "title": title,
-            "author": author.replace('由', '').replace('发布', ''),
-            "publish_time": date_str,
-            "content": content
+            "content": content,
+            "source": "量子位",
+            "url": url,
+            "published_at": date_str,
+            "fetched_at": None,                      # 入库时自动填充当前时间
+            "category": None,
+            "summary": None,
+            "summary_model": None,
+            "faithfulness_score": None,
+            "diversity_rank": None,
+            "content_hash": None,
+            "title_fingerprint": None,
+            "status": "raw",
+            "metadata_json": json.dumps({"author": author_clean}, ensure_ascii=False) if author_clean else None,
+            "created_at": None,                      # 入库时自动填充
         }
 
 class DataStorage:
@@ -88,4 +107,4 @@ if __name__ == "__main__":
     article_data = scraper.scrape_article(article_url)
 
     if article_data:
-        print(article_data)
+        print(json.dumps(article_data, ensure_ascii=False, indent=2))
