@@ -37,7 +37,6 @@ def chat_test(request: PureChatRequest):
             user_message=request.message,
             chat_history=formatted_history
         )
-#这里的流式回复实现原理，以及nginx里的相关配置原理
         return StreamingResponse(event_generator, media_type="text/event-stream")
 
     except Exception as e:
