@@ -2,5 +2,9 @@
 
 z：在本地注册部署gitlabrunner服务，跑通了devops流程。
 
-h：创建gitlab仓库。
+h：创建gitlab仓库。创建group。
+
+y：连接到gitlab仓库。
+
+w：连接到gitlab仓库。
 
