@@ -1,325 +1,375 @@
-import json
+from __future__ import annotations
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-from sklearn.cluster import KMeans
-
-from src.models import Article
-
-
-# ══════════════════════════════════════════════════════════════
-# 算法层 — 去重
-# ══════════════════════════════════════════════════════════════
-
-def dedup_by_url(articles: list[Article]) -> list[Article]:
-    """基于 URL 精确去重：相同 url 只保留第一个。
-
-    Args:
-        articles: 输入文章列表。
-
-    Returns:
-        去重后的文章列表。
-    """
-    seen:set[str]=set()
-    result:list[Article]=[]
-    for a in articles:
-        url=a["url"]
-        if url not in seen:
-            seen.add(url)
-            result.append(a)
-    return result
+import re
+from collections import Counter
+from math import log, sqrt
+from typing import List, Dict, Any, Optional, Tuple
 
 
-def dedup_by_title_similarity(
-    articles: list[Article],
-    threshold: float = 0.8,
-) -> list[Article]:
-    """基于标题文本相似度去重（余弦相似度）。
+def tokenize(text: str) -> List[str]:
+    text = re.sub(r"[^\w\u4e00-\u9fff\s]", " ", text.lower())
+    tokens = text.split()
+    return [t for t in tokens if len(t) >= 2]
 
-    Args:
-        articles: 输入文章列表。
-        threshold: 相似度阈值，高于此值视为重复。
 
-    Returns:
-        去重后的文章列表。
-    """
+def compute_tf(tokens: List[str]) -> Counter:
+    return Counter(tokens)
+
+
+def compute_idf(corpus: List[List[str]]) -> dict:
+    doc_count = len(corpus)
+    idf = {}
+    for doc in corpus:
+        unique_tokens = set(doc)
+        for token in unique_tokens:
+            idf[token] = idf.get(token, 0) + 1
+    for token, count in idf.items():
+        idf[token] = log(doc_count / (count + 1)) + 1
+    return idf
+
+
+def compute_tfidf_vector(tokens: List[str], idf: dict, vocab: List[str]) -> List[float]:
+    tf = compute_tf(tokens)
+    vector = []
+    for token in vocab:
+        tf_val = tf.get(token, 0) / max(len(tokens), 1)
+        idf_val = idf.get(token, 1)
+        vector.append(tf_val * idf_val)
+    return vector
+
+
+def cosine_similarity(vec1: List[float], vec2: List[float]) -> float:
+    dot_product = sum(a * b for a, b in zip(vec1, vec2))
+    norm1 = sqrt(sum(a * a for a in vec1))
+    norm2 = sqrt(sum(b * b for b in vec2))
+    if norm1 == 0 or norm2 == 0:
+        return 0.0
+    return dot_product / (norm1 * norm2)
+
+
+def jaccard_similarity(tokens1: List[str], tokens2: List[str]) -> float:
+    set1 = set(tokens1)
+    set2 = set(tokens2)
+    intersection = set1 & set2
+    union = set1 | set2
+    if not union:
+        return 0.0
+    return len(intersection) / len(union)
+
+
+def get_article_text(article: Dict[str, Any]) -> str:
+    title = article.get("title", "") or ""
+    content = article.get("content", "") or ""
+    return f"{title} {content}"
+
+
+def calculate_text_similarity(article1: Dict[str, Any], article2: Dict[str, Any]) -> float:
+    text1 = get_article_text(article1)
+    text2 = get_article_text(article2)
+    
+    tokens1 = tokenize(text1)
+    tokens2 = tokenize(text2)
+    
+    if not tokens1 or not tokens2:
+        return 0.0
+    
+    vocab = sorted(set(tokens1) | set(tokens2))
+    idf = compute_idf([tokens1, tokens2])
+    
+    vec1 = compute_tfidf_vector(tokens1, idf, vocab)
+    vec2 = compute_tfidf_vector(tokens2, idf, vocab)
+    
+    cos_sim = cosine_similarity(vec1, vec2)
+    jac_sim = jaccard_similarity(tokens1, tokens2)
+    
+    return 0.6 * cos_sim + 0.4 * jac_sim
+
+
+def normalize_url(url: str) -> str:
+    url = url.lower().strip()
+    url = re.sub(r'https?://', '', url)
+    url = re.sub(r'www\.', '', url)
+    url = re.sub(r'\?.*$', '', url)
+    url = re.sub(r'#.*$', '', url)
+    url = re.sub(r'/+$', '', url)
+    return url
+
+
+def deduplicate_by_url(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    seen_urls = set()
+    unique_articles = []
+    
+    for article in articles:
+        url = article.get("url", "") or ""
+        normalized_url = normalize_url(url)
+        
+        if normalized_url and normalized_url not in seen_urls:
+            seen_urls.add(normalized_url)
+            unique_articles.append(article)
+    
+    return unique_articles
+
+
+def deduplicate_by_title(articles: List[Dict[str, Any]], threshold: float = 0.8) -> List[Dict[str, Any]]:
     if not articles:
         return []
-    titles=[a["title"] for a in articles]
-    vec=TfidfVectorizer()
-    tfidf=vec.fit_transform(titles)
-    sim_matrix=cosine_similarity(tfidf)
+    
+    unique_articles = [articles[0]]
+    
+    for article in articles[1:]:
+        is_duplicate = False
+        
+        for unique in unique_articles:
+            sim = calculate_text_similarity(
+                {"title": article.get("title", "")},
+                {"title": unique.get("title", "")}
+            )
+            
+            if sim >= threshold:
+                is_duplicate = True
+                break
+        
+        if not is_duplicate:
+            unique_articles.append(article)
+    
+    return unique_articles
 
-    n=len(articles)
-    keep=[True]*n
 
-    for i in range(n):
-        if not keep[i]:
-            continue
-
-        for j in range(i+1,n):
-            if sim_matrix[i][j]>=threshold:
-                keep[j]=False
-    return [articles[i] for i in range(n) if keep[i]]
-
-
-def dedup_by_content_similarity(
-    articles: list[Article],
-    threshold: float = 0.85,
-) -> list[Article]:
-    """基于正文内容相似度去重。
-
-    Args:
-        articles: 输入文章列表。
-        threshold: 相似度阈值。
-
-    Returns:
-        去重后的文章列表。
-    """
+def deduplicate_by_content(articles: List[Dict[str, Any]], threshold: float = 0.7) -> List[Dict[str, Any]]:
     if not articles:
         return []
-    contents=[a["content"] for a in articles]
-    vec=TfidfVectorizer()
-    tfidf=vec.fit_transform(contents)
+    
+    unique_articles = [articles[0]]
+    
+    for article in articles[1:]:
+        is_duplicate = False
+        
+        for unique in unique_articles:
+            sim = calculate_text_similarity(article, unique)
+            
+            if sim >= threshold:
+                is_duplicate = True
+                break
+        
+        if not is_duplicate:
+            unique_articles.append(article)
+    
+    return unique_articles
 
-    sim_matrix=cosine_similarity(tfidf)
 
-    n=len(articles)
-    keep=[True]*n
-
-    for i in range(n):
-        if not keep[i]:
-            continue
-        for j in range(i+1,n):
-            if sim_matrix[i][j]>=threshold:
-                keep[j]=False
-    return [articles[i] for i in range(n) if keep[i]]
-
-
-def dedup_articles(
-    articles: list[Article],
-    title_threshold: float = 0.8,
-    content_threshold: float = 0.85,
-) -> list[Article]:
-    """去重主入口：依次执行 url 去重 → 标题去重 → 内容去重。
-
+def dedup_articles_tool(
+    articles: List[Dict[str, Any]],
+    method: str = "all",
+    threshold: float = 0.7
+) -> Dict[str, Any]:
+    """
+    新闻去重工具
+    
     Args:
-        articles: 输入文章列表。
-        title_threshold: 标题相似度阈值。
-        content_threshold: 内容相似度阈值。
-
+        articles: 文章列表
+        method: 去重方法，可选值: 'url', 'title', 'content', 'all'
+        threshold: 相似度阈值（用于标题和内容去重）
+    
     Returns:
-        最终去重后的文章列表。
+        去重结果，包含去重后的文章和统计信息
     """
-    articles=dedup_by_url(articles)
-    articles=dedup_by_title_similarity(articles,title_threshold)
-    articles=dedup_by_content_similarity(articles,content_threshold)
-    return articles
+    if not articles:
+        return {"articles": [], "removed_count": 0, "method": method}
+    
+    original_count = len(articles)
+    
+    if method == "url":
+        result = deduplicate_by_url(articles)
+    elif method == "title":
+        result = deduplicate_by_title(articles, threshold)
+    elif method == "content":
+        result = deduplicate_by_content(articles, threshold)
+    elif method == "all":
+        result = deduplicate_by_url(articles)
+        result = deduplicate_by_title(result, threshold)
+        result = deduplicate_by_content(result, threshold)
+    else:
+        raise ValueError(f"未知的去重方法: {method}")
+    
+    removed_count = original_count - len(result)
+    
+    return {
+        "articles": result,
+        "removed_count": removed_count,
+        "original_count": original_count,
+        "method": method,
+        "threshold": threshold
+    }
 
 
-# ══════════════════════════════════════════════════════════════
-# 算法层 — 聚类
-# ══════════════════════════════════════════════════════════════
-
-def cluster_by_category(articles: list[Article]) -> dict[str, list[Article]]:
-    """按 category 字段分组聚类。
-
+def cluster_by_category(articles: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """
+    按类别聚类文章
+    
+    Args:
+        articles: 文章列表
+    
     Returns:
-        {类别名称 -> 该类别文章列表}
+        类别到文章列表的映射
     """
-    result:dict[str,list[Article]]={}
-    for a in articles:
-        cat = a["category"]or"其他"
-        if cat not in result:
-            result[cat]=[]
-        result[cat].append(a)
-    return result  
+    clusters = {}
+    
+    for article in articles:
+        category = article.get("category") or "general"
+        
+        if category not in clusters:
+            clusters[category] = []
+        
+        clusters[category].append(article)
+    
+    return clusters
 
 
 def cluster_by_tfidf(
-    articles: list[Article],
-    n_clusters: int = 5,
-    max_features: int = 1000,
-) -> list[list[Article]]:
-    """基于 TF-IDF + KMeans 的正文内容聚类。
-
+    articles: List[Dict[str, Any]],
+    num_clusters: int = 5,
+    threshold: float = 0.5
+) -> Dict[str, List[Dict[str, Any]]]:
+    """
+    使用TF-IDF进行内容聚类
+    
     Args:
-        articles: 输入文章列表。
-        n_clusters: 聚类簇数。
-        max_features: TF-IDF 最大特征数。
-
+        articles: 文章列表
+        num_clusters: 期望聚类数量
+        threshold: 相似度阈值
+    
     Returns:
-        聚类结果，每个元素是一组文章。
+        聚类结果，键为cluster_0, cluster_1等
     """
     if not articles:
-        return []
-    contents = [a["content"] for a in articles]
-    vec = TfidfVectorizer(max_features=max_features)
-    tfidf = vec.fit_transform(contents)
-    km = KMeans(n_clusters=n_clusters)
-    labels = km.fit_predict(tfidf)
-    result = [[] for _ in range(n_clusters)]
-    for i, a in enumerate(articles):
-        result[labels[i]].append(a)
-    return result
+        return {}
+    
+    tokenized = [tokenize(get_article_text(a)) for a in articles]
+    vocab = sorted(set(token for tokens in tokenized for token in tokens))
+    
+    if not vocab:
+        return {"cluster_0": articles}
+    
+    idf = compute_idf(tokenized)
+    vectors = [compute_tfidf_vector(tokens, idf, vocab) for tokens in tokenized]
+    
+    clusters = {}
+    visited = set()
+    
+    cluster_id = 0
+    for i, article in enumerate(articles):
+        if i in visited:
+            continue
+        
+        current_cluster = [article]
+        visited.add(i)
+        
+        for j, other_article in enumerate(articles):
+            if j in visited:
+                continue
+            
+            sim = cosine_similarity(vectors[i], vectors[j])
+            if sim >= threshold:
+                current_cluster.append(other_article)
+                visited.add(j)
+        
+        if current_cluster:
+            clusters[f"cluster_{cluster_id}"] = current_cluster
+            cluster_id += 1
+    
+    if len(clusters) > num_clusters:
+        sorted_clusters = sorted(clusters.items(), key=lambda x: len(x[1]), reverse=True)
+        clusters = dict(sorted_clusters[:num_clusters])
+    
+    return clusters
 
 
-def cluster_by_title_keywords(
-    articles: list[Article],
-    n_clusters: int = 4,
-) -> list[list[Article]]:
-    """基于标题关键词的主题聚类（适用于短文本）。
-
-    Args:
-        articles: 输入文章列表。
-        n_clusters: 聚类簇数。
-
-    Returns:
-        聚类结果。
-    """
-    if not articles:
-        return []
-    titles = [a["title"] for a in articles]
-    vec = TfidfVectorizer(max_features=500)
-    tfidf = vec.fit_transform(titles)
-    km = KMeans(n_clusters=n_clusters)
-    labels = km.fit_predict(tfidf)
-    result = [[] for _ in range(n_clusters)]
-    for i, a in enumerate(articles):
-        result[labels[i]].append(a)
-    return result
-
-
-def cluster_articles(
-    articles: list[Article],
+def cluster_articles_tool(
+    articles: List[Dict[str, Any]],
     method: str = "category",
-    n_clusters: int = 5,
-) -> list[list[Article]]:
-    """聚类主入口。
-
-    Args:
-        articles: 输入文章列表。
-        method: 聚类方法，可选 "category" | "tfidf" | "title_keywords"。
-        n_clusters: 仅 method="tfidf" 或 "title_keywords" 时生效。
-
-    Returns:
-        聚类结果，每个元素是一组文章。
+    num_clusters: int = 5,
+    threshold: float = 0.5
+) -> Dict[str, Any]:
     """
+    新闻聚类工具
+    
+    Args:
+        articles: 文章列表
+        method: 聚类方法，可选值: 'category', 'tfidf', 'hybrid'
+        num_clusters: 期望聚类数量（仅TF-IDF方法）
+        threshold: 相似度阈值（仅TF-IDF方法）
+    
+    Returns:
+        聚类结果，包含各个簇的文章和统计信息
+    """
+    if not articles:
+        return {"clusters": {}, "cluster_count": 0, "method": method}
+    
     if method == "category":
-        return list(cluster_by_category(articles).values())
+        clusters = cluster_by_category(articles)
     elif method == "tfidf":
-        return cluster_by_tfidf(articles, n_clusters)
-    elif method == "title_keywords":
-        return cluster_by_title_keywords(articles, n_clusters)
-    return []
-
-
-# ══════════════════════════════════════════════════════════════
-# 工具层 — 给 NewsAgent 调用的包装函数 + Schema
-# ══════════════════════════════════════════════════════════════
-
-def dedup_articles_tool(
-    articles_json: str,
-    method: str = "url",
-    threshold: float = 0.8,
-) -> str:
-    """对新闻文章列表进行去重（工具函数，供 LLM 调用）。
-
-    Args:
-        articles_json: 文章列表的 JSON 字符串。
-        method: 去重方式，"url" | "title" | "content"。
-        threshold: 标题/内容相似度阈值（仅 method="title" 或 "content" 时生效）。
-
-    Returns:
-        去重后的文章列表 JSON 字符串。
-    """
-    articles: list[Article] = json.loads(articles_json)
-
-    if method == "url":
-        result = dedup_by_url(articles)
-    elif method == "title":
-        result = dedup_by_title_similarity(articles, threshold)
-    elif method == "content":
-        result = dedup_by_content_similarity(articles, threshold)
+        clusters = cluster_by_tfidf(articles, num_clusters, threshold)
+    elif method == "hybrid":
+        category_clusters = cluster_by_category(articles)
+        clusters = {}
+        
+        cluster_id = 0
+        for cat, cat_articles in category_clusters.items():
+            if len(cat_articles) <= 3:
+                clusters[f"cluster_{cluster_id}"] = cat_articles
+                cluster_id += 1
+            else:
+                tfidf_clusters = cluster_by_tfidf(cat_articles, min(num_clusters, len(cat_articles)), threshold)
+                for _, sub_articles in tfidf_clusters.items():
+                    clusters[f"cluster_{cluster_id}"] = sub_articles
+                    cluster_id += 1
     else:
-        result = articles
-
-    return json.dumps(result, ensure_ascii=False)
+        raise ValueError(f"未知的聚类方法: {method}")
+    
+    cluster_count = len(clusters)
+    
+    return {
+        "clusters": clusters,
+        "cluster_count": cluster_count,
+        "total_articles": len(articles),
+        "method": method,
+        "num_clusters": num_clusters,
+        "threshold": threshold
+    }
 
 
 dedup_tool_schema = {
     "type": "function",
     "function": {
         "name": "dedup_articles_tool",
-        "description": "对新闻文章进行去重，支持 URL 精确去重、标题相似度去重、正文相似度去重",
+        "description": "对新闻文章进行去重处理，支持URL去重、标题去重、内容去重和综合去重",
         "parameters": {
             "type": "object",
             "properties": {
-                "articles_json": {
-                    "type": "string",
-                    "description": "新闻文章列表的 JSON 字符串",
-                },
-                "method": {
-                    "type": "string",
-                    "enum": ["url", "title", "content"],
-                    "description": "去重方式：url=链接去重，title=标题去重，content=正文去重",
-                },
-                "threshold": {
-                    "type": "number",
-                    "description": "相似度阈值（仅 title/content 时使用），默认 0.8",
-                },
+                "articles": {"type": "array", "items": {"type": "object"}, "description": "文章列表，包含title、content、url、category等字段"},
+                "method": {"type": "string", "enum": ["url", "title", "content", "all"], "description": "去重方法"},
+                "threshold": {"type": "number", "description": "相似度阈值(0~1)"}
             },
-            "required": ["articles_json", "method"],
-        },
-    },
+            "required": ["articles"]
+        }
+    }
 }
-
-
-def cluster_articles_tool(
-    articles_json: str,
-    method: str = "category",
-    n_clusters: int = 5,
-) -> str:
-    """对新闻文章进行聚类分组（工具函数，供 LLM 调用）。
-
-    Args:
-        articles_json: 文章列表的 JSON 字符串。
-        method: 聚类方式，"category" | "tfidf" | "title_keywords"。
-        n_clusters: 聚类簇数（仅 method="tfidf" 或 "title_keywords" 时生效）。
-
-    Returns:
-        聚类结果的 JSON 字符串，格式为 [[文章1, 文章2], [文章3, 文章4, 文章5], ...]。
-    """
-    articles: list[Article] = json.loads(articles_json)
-
-    result = cluster_articles(articles, method, n_clusters)
-
-    return json.dumps(result, ensure_ascii=False)
 
 
 cluster_tool_schema = {
     "type": "function",
     "function": {
         "name": "cluster_articles_tool",
-        "description": "对新闻文章进行聚类分组，支持按类别分组、TF-IDF 内容聚类、标题关键词聚类",
+        "description": "对新闻文章进行聚类处理，支持按类别聚类、TF-IDF内容聚类和混合聚类",
         "parameters": {
             "type": "object",
             "properties": {
-                "articles_json": {
-                    "type": "string",
-                    "description": "新闻文章列表的 JSON 字符串",
-                },
-                "method": {
-                    "type": "string",
-                    "enum": ["category", "tfidf", "title_keywords"],
-                    "description": "聚类方式：category=按类别，tfidf=正文聚类，title_keywords=标题聚类",
-                },
-                "n_clusters": {
-                    "type": "integer",
-                    "description": "聚类簇数（仅 tfidf/title_keywords 时生效），默认 5",
-                },
+                "articles": {"type": "array", "items": {"type": "object"}, "description": "文章列表，包含title、content、category等字段"},
+                "method": {"type": "string", "enum": ["category", "tfidf", "hybrid"], "description": "聚类方法"},
+                "num_clusters": {"type": "integer", "description": "期望聚类数量"},
+                "threshold": {"type": "number", "description": "相似度阈值(0~1)"}
             },
-            "required": ["articles_json", "method"],
-        },
-    },
+            "required": ["articles"]
+        }
+    }
 }
