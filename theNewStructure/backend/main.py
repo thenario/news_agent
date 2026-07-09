@@ -29,6 +29,11 @@ Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Pure Chat Test Server")
 
+
+@app.get("/")
+def root():
+    return {"status": "ok", "message": "服务运行正常"}
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
