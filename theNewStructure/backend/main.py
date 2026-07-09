@@ -14,13 +14,15 @@ from dotenv import load_dotenv
 from jose import jwt
 from sqlalchemy.orm import Session
 
-# 确保能找到 db/ 目录下的 sqlite 包
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "db"))
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 from src.agent.deep_dive import DeepDiveAgent
 from security import get_password_hash, verify_password
-from sqlite.models import User, Base
-from sqlite.connection import engine, SessionLocal
+from db.sqlite.models import User, Base
+from db.sqlite.connection import engine, SessionLocal
 
 load_dotenv()
 
