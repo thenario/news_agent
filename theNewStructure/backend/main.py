@@ -20,6 +20,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.agent.deep_dive import DeepDiveAgent
+from src.agent.graph import stream_graph, run_graph
 from security import get_password_hash, verify_password, create_access_token, oauth2_scheme, SECRET_KEY, ALGORITHM
 from db.sqlite.models import User, Base
 from db.sqlite.connection import engine, SessionLocal
@@ -151,6 +152,58 @@ def chat_test(request: PureChatRequest):
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ---- Deep Dive Graph 流式接口 ----
+
+class DeepDiveRequest(BaseModel):
+    query: str
+    max_iterations: int = 3
+
+
+
+#下面这两个路由是怎么配合的
+#流式输出是怎么实现的
+#所以我的deepdive文件里面的chat那些还需要吗
+@app.post("/api/deep-dive")
+def deep_dive(request: DeepDiveRequest):
+    try:
+        event_generator = stream_graph(
+            query=request.query,
+            max_iterations=request.max_iterations,
+        )
+        return StreamingResponse(
+            event_generator,
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/deep-dive/sync")
+def deep_dive_sync(request: DeepDiveRequest):
+
+    try:
+        result = run_graph(
+            query=request.query,
+            max_iterations=request.max_iterations,
+        )
+        return JSONResponse({
+            "data": {
+                "final_response": result.get("final_response"),
+                "articles_count": len(result.get("articles", [])),
+                "iteration": result.get("iteration"),
+                "evaluation": result.get("evaluation"),
+            }
+        })
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

@@ -3,6 +3,7 @@ uvicorn
 pydantic
 pydantic-settings
 openai
+requests
 python-dotenv
 python-jose[cryptography]
 passlib[bcrypt]
