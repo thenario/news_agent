@@ -27,7 +27,8 @@ class PureChatRequest(BaseModel):
 
 @app.post("/api/chat")
 def chat_test(request: PureChatRequest):
-    """纯粹的流式对话测试接口"""
+    """
+    纯粹的流式对话测试接口"""
     try:
         # 格式化前端传来的历史记录
         formatted_history = [{"role": msg.get("role"), "content": msg.get("content")} for msg in request.history]

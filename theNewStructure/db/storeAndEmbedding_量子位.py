@@ -5,11 +5,10 @@ import psycopg2
 from pgvector.psycopg2 import register_vector
 from dotenv import load_dotenv
 
-# 阿里百炼兼容 OpenAI 协议
 from openai import OpenAI
 
-from sql.models import Article, Base
-from sql.connection import SessionLocal, engine
+from sqlite.models import Article, Base
+from sqlite.connection import SessionLocal, engine
 from scraper.scraper_量子位 import QbitaiScraper
 
 # 加载环境变量
@@ -22,12 +21,10 @@ ali_client = OpenAI(
 )
 
 def init_sqlite():
-    """初始化 SQLite 数据库表结构"""
     Base.metadata.create_all(bind=engine)
     print("[SQLite] 表结构初始化完成")
 
 def check_article_exists(url: str) -> bool:
-    """检查 SQLite 数据库中是否已存在该 URL 的文章"""
     db_session = SessionLocal()
     try:
         exists = db_session.query(Article).filter(Article.url == url).first() is not None
@@ -39,10 +36,7 @@ def check_article_exists(url: str) -> bool:
         db_session.close()
 
 def split_text_into_chunks(text: str, chunk_size: int = 800, overlap: int = 150) -> list[str]:
-    """
-    【新增】滑动窗口切片算法
-    将长文章切分为指定大小的文本块，overlap 代表相邻块之间的重叠字数（防止切断上下文语义）
-    """
+    
     chunks = []
     start = 0
     text_len = len(text)
@@ -58,7 +52,7 @@ def split_text_into_chunks(text: str, chunk_size: int = 800, overlap: int = 150)
         if start >= text_len - overlap:
             break
             
-    # 补漏：如果最后还有剩下的一小段没加进来，把它加上
+    # 如果最后还有剩下的一小段没加进来，把它加上
     if start < text_len:
         chunks.append(text[start:])
         
@@ -66,7 +60,7 @@ def split_text_into_chunks(text: str, chunk_size: int = 800, overlap: int = 150)
 
 def get_embedding(text: str) -> list[float]:
     """调用阿里百炼获取单个文本块的 1536 维向量"""
-    # 强制做一次安全检查
+    # 安全检查
     api_key = os.getenv("DASHSCOPE_API_KEY")
     if not api_key:
         raise ValueError("环境变量中未检测到 DASHSCOPE_API_KEY，请检查 .env 文件！")
@@ -87,7 +81,7 @@ def save_to_sqlite(db_session, article_data, article_uuid):
     try:
         pub_time = datetime.datetime.strptime(article_data['publish_time'], "%Y/%m/%d %H:%M")
     except Exception:
-        pub_time = datetime.datetime.utcnow()
+        pub_time = datetime.datetime.now()
 
     new_article = Article(
         id=article_uuid,
@@ -112,14 +106,15 @@ def save_to_postgresql_bulk(article_data, article_uuid, chunks_with_embeddings):
         "password": "MySecurePassword2026",
         "dbname": "news_agent_db"
     }
-    
     conn = None
     try:
         conn = psycopg2.connect(**conn_params)
+
         register_vector(conn)
         cursor = conn.cursor()
 
         # 1. 插入到 original_news 表（原文表）
+        #on conflict是指什么情况
         insert_news_sql = """
             INSERT INTO original_news (id, title, content, url, publish_time)
             VALUES (%s, %s, %s, %s, %s)
@@ -130,7 +125,7 @@ def save_to_postgresql_bulk(article_data, article_uuid, chunks_with_embeddings):
             article_data['title'], 
             article_data['content'], 
             article_data['url'], 
-            datetime.datetime.utcnow()
+            datetime.datetime.now()
         ))
 
         # 2. 批量插入到 news_embeddings 表（向量切片表）
@@ -158,7 +153,7 @@ def main():
     # 1. 初始化数据库表结构
     init_sqlite()
     
-    # 2. 这里是你的海量待处理 URL 列表（可以从文件读取或在代码中贴入）
+    # 2. 待处理 URL 列表
     urls = [
     "https://www.qbitai.com/2026/07/445608.html",
     "https://www.qbitai.com/2026/07/445230.html",
@@ -474,17 +469,14 @@ def main():
 
     scraper = QbitaiScraper()
     print(f"\n================ 开始批量爬取与向量化任务 (共 {length} 篇) ================")
-    
-    # 【修复】使用 enumerate 正确获取文章的索引 index（从 0 开始）
+    #enumerate的用法
     for index, url in enumerate(urls):
         print(f"\n-------------------------------------------------------------")
         print(f"【进度提示】正在处理第 {index + 1}/{length} 篇")
         print(f"【当前目标】{url}")
         
         # ─── 逻辑 1：爬取前快速去重预检 ───
-        # 【修复】这里必须检查当前的 `url`，而不是死守 `test_url`
         if check_article_exists(url):
-            # 【核心修改】用 continue 替代 return！当前存在就直接跳过，去处理队列中的下一条！
             print(f"[去重跳过] 该 URL 已存在于 SQLite 本地库中。跳过，准备下一条...")
             continue
 
