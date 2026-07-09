@@ -17,7 +17,6 @@ services:
   # Nginx 前端服务
   nginx:
     build:
-      # 构建上下文为当前根目录，解决COPY上层路径问题
       context: ./
       # 指定nginx子目录下的Dockerfile
       dockerfile: ./nginx/Dockerfile
