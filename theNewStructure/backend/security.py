@@ -13,7 +13,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # Token 过期时间，默认7天
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # FastAPI 提供的 OAuth2 依赖提取器，用于从请求头中提取 Bearer Token
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return pwd_context.verify(plain_password, hashed_password)
