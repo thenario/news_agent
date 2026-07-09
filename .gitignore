@@ -7,6 +7,9 @@
 Thumbs.db
 desktop.ini
 
+# Claude Code 本地配置与记忆缓存
+.claude/
+
 # 编译器与集成开发环境 (VS Code, JetBrains, Visual Studio)
 .idea/
 .vscode/

@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
 from dotenv import load_dotenv
-from jose import jwt
+from jose import jwt, JWTError
 from sqlalchemy.orm import Session
 
 
@@ -20,7 +20,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.agent.deep_dive import DeepDiveAgent
-from security import get_password_hash, verify_password
+from security import get_password_hash, verify_password, create_access_token, oauth2_scheme, SECRET_KEY, ALGORITHM
 from db.sqlite.models import User, Base
 from db.sqlite.connection import engine, SessionLocal
 
@@ -46,11 +46,6 @@ app.add_middleware(
 
 deep_dive_agent = DeepDiveAgent()
 
-# JWT 配置（与 security.py 保持一致）
-SECRET_KEY = "YOUR_SUPER_SECRET_KEY_CHANGE_ME"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7天
-
 
 def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
@@ -60,11 +55,34 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def create_token(data: dict) -> str:
-    to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    print("前端传过来的原始token:", token)
+    credentials_exception = HTTPException(
+        status_code=401,
+        detail="无法验证身份",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={"verify_exp": True}
+        )
+        print("解析出payload:", payload)
+        user_id: str = payload.get("sub")
+        print("解析user_id:", user_id)
+        if user_id is None:
+            raise credentials_exception
+    except JWTError as e:
+        print("JWT解析失败原因:", str(e))
+        raise credentials_exception
+    user = db.query(User).filter(User.id == user_id).first()
+    print("查询到用户:", user)
+    if user is None or not user.is_active:
+        raise credentials_exception
+    return user
+
 
 
 class PureChatRequest(BaseModel):
@@ -100,7 +118,6 @@ def register(form: RegisterRequest, db: Session = Depends(get_db)):
 
     return JSONResponse({"data": {"code": 200, "message": "注册成功"}})
 
-
 # --- 用户登录 ---
 @app.post("/api/login")
 def login(form: LoginRequest, db: Session = Depends(get_db)):
@@ -108,10 +125,15 @@ def login(form: LoginRequest, db: Session = Depends(get_db)):
     if not user or not verify_password(form.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
 
-    token = create_token({"sub": user.id})
+    token = create_access_token({"sub": user.id})
     return JSONResponse({"data": {"token": token}, "message": "登录成功"})
 
 
+
+
+@app.post("/api/logout")
+def logout(user: User = Depends(get_current_user)):
+    return JSONResponse({"data": {"code": 200, "message": "登出成功"}})
 
 
 @app.post("/api/chat")
