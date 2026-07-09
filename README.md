@@ -1,93 +1,195 @@
-# 2024-SE-实训-35-知讯汇Agent
+# 知讯汇 Agent (A10)
 
+智能新闻聚合与深度分析助手 —— 自动采集多源新闻，结合大语言模型提供搜索、去重、聚类与对话问答服务。
 
+武汉大学 2024-SE-实训-35 项目。
 
-## Getting started
+---
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## 功能特性
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+- **多源新闻采集** — 异步爬虫自动抓取新浪、澎湃、网易、凤凰等主流新闻源，支持 RSS 订阅
+- **智能去重** — 基于 URL 指纹、布隆过滤器、TF-IDF 内容相似度的多级去重
+- **新闻聚类** — 支持按类别、TF-IDF 内容相似度、混合模式对新闻进行智能分组
+- **AI 对话** — 集成大语言模型，支持自然语言搜索新闻、去重、聚类等工具调用
+- **流式响应** — 后端 SSE 流式输出，前端实时渲染 AI 回复
 
-## Add your files
+---
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 技术栈
+
+| 层级 | 技术 |
+|------|------|
+| 前端 | Vue 3 + Vite + Element Plus |
+| 后端 | FastAPI + Uvicorn |
+| AI | Groq API (OpenAI 兼容协议) |
+| 数据库 | PostgreSQL（API 服务）+ SQLite（爬虫本地存储） |
+| 爬虫 | aiohttp 异步爬虫 + 多源解析器 |
+| 部署 | Docker + Nginx 反向代理 + GitLab CI |
+
+---
+
+## 项目结构
 
 ```
-cd existing_repo
-git remote add origin http://csgitlab.whu.edu.cn/2025-2026-3-advancedprograming/2024-se-35-agent/2024-se-35-agent.git
-git branch -M main
-git push -uf origin main
+a10/
+├── theNewStructure/
+│   ├── backend/                  # FastAPI 后端
+│   │   ├── main.py               # API 入口
+│   │   ├── requirements.txt      # Python 依赖
+│   │   └── src/
+│   │       ├── agent/            # LLM Agent（工具调用 + 对话）
+│   │       ├── collector/        # 新闻爬虫系统
+│   │       │   ├── parsers/      # 各新闻源解析器
+│   │       │   ├── downloader/   # HTTP 客户端 + UA 池 + 限速
+│   │       │   ├── deduplicator/ # 布隆过滤器 + 指纹去重
+│   │       │   ├── storage/      # SQLite 存储层
+│   │       │   └── scheduler/    # 定时调度
+│   │       ├── database/         # PostgreSQL ORM 层
+│   │       └── tools/            # 搜索/去重/聚类工具
+│   ├── frontend/news_agent/      # Vue 3 前端
+│   ├── db/postgreSQL/            # 数据库初始化脚本
+│   └── nginx/                    # Nginx 配置 + Dockerfile
+└── tests/                        # 测试文件
 ```
 
-## Integrate with your tools
+---
 
-- [ ] [Set up project integrations](http://csgitlab.whu.edu.cn/2025-2026-3-advancedprograming/2024-se-35-agent/2024-se-35-agent/-/settings/integrations)
+## 快速开始
 
-## Collaborate with your team
+### 环境要求
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+- Python 3.10+
+- Node.js 22+
+- PostgreSQL 14+（或仅用 SQLite 做爬虫存储）
+- Git
 
-## Test and Deploy
+### 1. 克隆项目
 
-Use the built-in continuous integration in GitLab.
+```bash
+git clone http://csgitlab.whu.edu.cn/2025-2026-3-advancedprograming/2024-se-35-agent/2024-se-35-agent.git
+cd 2024-se-35-agent
+```
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+### 2. 后端配置
 
-***
+```bash
+cd theNewStructure/backend
 
-# Editing this README
+# 创建虚拟环境
+python -m venv .venv
+# Windows
+.venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+# 安装依赖
+pip install -r requirements.txt
+```
 
-## Suggestions for a good README
+在项目根目录创建 `.env` 文件：
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```env
+# Groq API 密钥（必填）
+DEEPSEEK_KEY=your_groq_api_key_here
 
-## Name
-Choose a self-explaining name for your project.
+# Groq API 地址
+BASE_URL=https://api.groq.com/openai/v1
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### 3. 数据库初始化
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+**PostgreSQL**（API 服务使用）：
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```bash
+# 创建数据库
+createdb -U postgres news_agent_db
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+# 初始化表结构
+python -c "from src.database.config import engine, Base; Base.metadata.create_all(engine)"
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+**SQLite**（爬虫本地存储，开箱即用，无需额外配置）。
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### 4. 启动服务
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+**启动后端 API：**
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```bash
+cd theNewStructure/backend
+python main.py
+# 服务运行在 http://localhost:8000
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+**启动爬虫（独立运行）：**
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+```bash
+cd theNewStructure/backend
+python -m src.collector.main
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+**启动前端开发服务器：**
+
+```bash
+cd theNewStructure/frontend/news_agent
+npm install
+npm run dev
+# 开发服务器运行在 http://localhost:5173
+```
+
+### 5. 访问应用
+
+浏览器打开 `http://localhost:5173`，即可在聊天界面与 AI 新闻助手对话。
+
+示例对话：
+- "搜索最新的科技新闻"
+- "帮我把这些新闻去重"
+- "把搜索到的新闻按内容聚成 3 类"
+
+---
+
+## Docker 部署
+
+```bash
+# 构建 Nginx 镜像
+cd theNewStructure/nginx
+docker build -t news-nginx .
+
+# 运行
+docker run -d -p 80:80 news-nginx
+```
+
+---
+
+## 运行测试
+
+```bash
+cd theNewStructure/backend
+
+# 运行爬虫相关测试
+pytest tests/ -v
+
+# 运行去重聚类测试
+pytest tests/test_dedup_cluster.py -v
+```
+
+---
+
+## API 接口
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/chat` | 流式对话（SSE），支持工具调用 |
+| GET | `/api/articles?count=20` | 获取数据库中最新的 N 篇文章 |
+
+---
+
+## 团队
+
+武汉大学 2024 软件工程实训第 35 组
+
+---
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+本项目为课程实训项目，仅供学习交流使用。
