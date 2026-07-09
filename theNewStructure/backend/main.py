@@ -1,12 +1,13 @@
 import sys
 import uuid
+from collections.abc import Generator
 from datetime import timedelta, datetime
 from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -18,7 +19,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "db"))
 
 from src.agent.deep_dive import DeepDiveAgent
 from security import get_password_hash, verify_password
-from schemas import UserRegisterForm, UserLoginForm, TokenResponse, UserInfoResponse
 from sqlite.models import User, Base
 from sqlite.connection import engine, SessionLocal
 
@@ -43,10 +43,9 @@ deep_dive_agent = DeepDiveAgent()
 SECRET_KEY = "YOUR_SUPER_SECRET_KEY_CHANGE_ME"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7天
-REFRESH_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30天
 
 
-def get_db() -> Session:
+def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
         yield db
@@ -54,68 +53,59 @@ def get_db() -> Session:
         db.close()
 
 
-def create_token(data: dict, expires_minutes: int) -> str:
+def create_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=expires_minutes)
+    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-
-# --- 用户注册 ---
-@app.post("/api/auth/register", response_model=TokenResponse)
-def register(form: UserRegisterForm, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.username == form.username).first():
-        raise HTTPException(status_code=400, detail="用户名已存在")
-    if db.query(User).filter(User.email == form.email).first():
-        raise HTTPException(status_code=400, detail="邮箱已注册")
-
-    user = User(
-        id=str(uuid.uuid4()),
-        username=form.username,
-        hashed_password=get_password_hash(form.password),
-        email=form.email,
-        nickname=form.username,
-    )
-    db.add(user)
-    db.commit()
-
-    return TokenResponse(
-        access_token=create_token({"sub": user.id}, ACCESS_TOKEN_EXPIRE_MINUTES),
-        refresh_token=create_token({"sub": user.id}, REFRESH_TOKEN_EXPIRE_MINUTES),
-    )
-
-
-# --- 用户登录 ---
-@app.post("/api/auth/login", response_model=TokenResponse)
-def login(form: UserLoginForm, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.username == form.username).first()
-    if not user or not verify_password(form.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="用户名或密码错误")
-
-    return TokenResponse(
-        access_token=create_token({"sub": user.id}, ACCESS_TOKEN_EXPIRE_MINUTES),
-        refresh_token=create_token({"sub": user.id}, REFRESH_TOKEN_EXPIRE_MINUTES),
-    )
-
-
-# --- 获取当前用户信息 ---
-@app.get("/api/auth/me", response_model=UserInfoResponse)
-def get_me(token: str = Depends(OAuth2PasswordBearer(tokenUrl="/api/auth/login")), db: Session = Depends(get_db)):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = payload.get("sub")
-    except Exception:
-        raise HTTPException(status_code=401, detail="无效的 Token")
-
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="用户不存在")
-    return user
 
 
 class PureChatRequest(BaseModel):
     message: str
     history: list
+
+
+class RegisterRequest(BaseModel):
+    username: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+# --- 用户注册 ---
+@app.post("/api/register")
+def register(form: RegisterRequest, db: Session = Depends(get_db)):
+    if db.query(User).filter(User.username == form.username).first():
+        return JSONResponse({"data": {"code": 400, "message": "用户名已存在"}})
+
+    user = User(
+        id=str(uuid.uuid4()),
+        username=form.username,
+        hashed_password=get_password_hash(form.password),
+        email=f"{form.username}@placeholder.com",
+        nickname=form.username,
+    )
+    db.add(user)
+    db.commit()
+
+    return JSONResponse({"data": {"code": 200, "message": "注册成功"}})
+
+
+# --- 用户登录 ---
+@app.post("/api/login")
+def login(form: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == form.username).first()
+    if not user or not verify_password(form.password, user.hashed_password):
+        raise HTTPException(status_code=401, detail="用户名或密码错误")
+
+    token = create_token({"sub": user.id})
+    return JSONResponse({"data": {"token": token}, "message": "登录成功"})
+
+
+
 
 @app.post("/api/chat")
 def chat_test(request: PureChatRequest):
